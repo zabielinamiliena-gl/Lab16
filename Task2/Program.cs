@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace HospitalTreatmentPlan
+namespace AirportScheduleDraft
 {
     public static class Logger
     {
@@ -17,115 +17,103 @@ namespace HospitalTreatmentPlan
         }
     }
 
-    public sealed class TreatmentPlanState
+    public sealed class FlightEntry
     {
-        public string Medication { get; }
-        public string Dosage { get; }
-        public List<string> Procedures { get; }
+        public string FlightNumber { get; }
+        public string DepartureTime { get; }
+        public string Gate { get; }
+        public string Runway { get; }
 
-        public TreatmentPlanState(string medication, string dosage, IEnumerable<string> procedures)
+        public FlightEntry(string flightNumber, string departureTime, string gate, string runway)
         {
-            Medication = medication;
-            Dosage = dosage;
-            Procedures = new List<string>(procedures);
+            FlightNumber = flightNumber;
+            DepartureTime = departureTime;
+            Gate = gate;
+            Runway = runway;
         }
 
-        public TreatmentPlanState Clone() => new TreatmentPlanState(Medication, Dosage, Procedures);
+        public FlightEntry Clone() => new FlightEntry(FlightNumber, DepartureTime, Gate, Runway);
 
-        public override string ToString()
-        {
-            string procList = Procedures.Count == 0 ? "немає" : string.Join(", ", Procedures);
-            return $"препарат: '{Medication}', доза: '{Dosage}', процедури: [{procList}]";
-        }
+        public override string ToString() => $"{FlightNumber} ({DepartureTime}, вихід {Gate}, смуга {Runway})";
     }
 
-    public sealed class TreatmentPlanMemento
+    public sealed class ScheduleMemento
     {
-        public string StepName { get; }
-        private readonly TreatmentPlanState _stateCopy;
+        public string VersionName { get; }
+        private readonly List<FlightEntry> _flightsSnapshot;
 
-        internal TreatmentPlanMemento(string stepName, TreatmentPlanState state)
+        internal ScheduleMemento(string versionName, IEnumerable<FlightEntry> flights)
         {
-            StepName = stepName;
-            _stateCopy = state.Clone();
+            VersionName = versionName;
+            _flightsSnapshot = flights.Select(f => f.Clone()).ToList();
         }
 
-        internal TreatmentPlanState GetStateCopy() => _stateCopy.Clone();
+        internal List<FlightEntry> GetFlightsCopy() => _flightsSnapshot.Select(f => f.Clone()).ToList();
     }
 
-    public class TreatmentPlan
+    public class FlightSchedule
     {
-        public string PatientName { get; }
-        private TreatmentPlanState _state;
+        public string ScheduleDate { get; }
+        private List<FlightEntry> _flights = new List<FlightEntry>();
 
-        public TreatmentPlan(string patientName, string medication, string dosage, IEnumerable<string> procedures = null)
+        public FlightSchedule(string scheduleDate)
         {
-            PatientName = patientName;
-            _state = new TreatmentPlanState(medication, dosage, procedures ?? Enumerable.Empty<string>());
-            Logger.Log("TreatmentPlan", $"Створено план для пацієнта '{PatientName}'. Поточний стан: {_state}");
+            ScheduleDate = scheduleDate;
+            Logger.Log("FlightSchedule", $"Створено порожній розклад на {ScheduleDate}.");
         }
 
-        public void ChangeMedicationAndDosage(string newMedication, string newDosage)
+        public void AddFlight(string flightNumber, string departureTime, string gate, string runway)
         {
-            string before = _state.ToString();
-            _state = new TreatmentPlanState(newMedication, newDosage, _state.Procedures);
-            Logger.Log("TreatmentPlan", $"Змінено препарат і дозу для '{PatientName}'. ДО: [{before}] -> ПІСЛЯ: [{_state}]");
+            string before = DescribeSchedule();
+            _flights.Add(new FlightEntry(flightNumber, departureTime, gate, runway));
+            Logger.Log("FlightSchedule", $"Додано рейс {flightNumber}. ДО: [{before}] -> ПІСЛЯ: [{DescribeSchedule()}]");
         }
 
-        public void AddProcedure(string procedure)
+        public void UpdateFlight(string flightNumber, string newTime, string newGate, string newRunway)
         {
-            string before = _state.ToString();
-            var updatedProcedures = new List<string>(_state.Procedures) { procedure };
-            _state = new TreatmentPlanState(_state.Medication, _state.Dosage, updatedProcedures);
-            Logger.Log("TreatmentPlan", $"Додано процедуру '{procedure}' для '{PatientName}'. ДО: [{before}] -> ПІСЛЯ: [{_state}]");
+            string before = DescribeSchedule();
+            int idx = _flights.FindIndex(f => f.FlightNumber == flightNumber);
+            if (idx == -1)
+                throw new InvalidOperationException($"Рейс {flightNumber} не знайдено.");
+
+            _flights[idx] = new FlightEntry(flightNumber, newTime, newGate, newRunway);
+            Logger.Log("FlightSchedule", $"Оновлено рейс {flightNumber}. ДО: [{before}] -> ПІСЛЯ: [{DescribeSchedule()}]");
         }
 
-        public TreatmentPlanMemento Save(string stepName)
+        public ScheduleMemento Save(string versionName)
         {
-            Logger.Log("TreatmentPlan", $"Збережено стан '{stepName}' для '{PatientName}'. Стан: [{_state}]");
-            return new TreatmentPlanMemento(stepName, _state);
+            Logger.Log("FlightSchedule", $"Збережено варіант розкладу '{versionName}'. Стан: [{DescribeSchedule()}]");
+            return new ScheduleMemento(versionName, _flights);
         }
 
-        public void Restore(TreatmentPlanMemento memento)
+        public void Restore(ScheduleMemento memento)
         {
-            string before = _state.ToString();
-            _state = memento.GetStateCopy();
-            Logger.Log("TreatmentPlan", $"Відновлено стан '{memento.StepName}' для '{PatientName}'. ДО: [{before}] -> ПІСЛЯ: [{_state}]");
+            string before = DescribeSchedule();
+            _flights = memento.GetFlightsCopy();
+            Logger.Log("FlightSchedule", $"Відновлено варіант '{memento.VersionName}'. ДО: [{before}] -> ПІСЛЯ: [{DescribeSchedule()}]");
         }
 
-        public string DescribePlan() => $"{PatientName} -> {_state}";
+        public string DescribeSchedule() =>
+            _flights.Count == 0 ? "<порожньо>" : string.Join("; ", _flights);
     }
 
-    public class TreatmentPlanHistory
+    public class ScheduleHistory
     {
-        private readonly List<TreatmentPlanMemento> _history = new List<TreatmentPlanMemento>();
+        private readonly Dictionary<string, ScheduleMemento> _savedVersions = new Dictionary<string, ScheduleMemento>();
 
-        public void Push(TreatmentPlanMemento memento)
+        public void SaveVersion(ScheduleMemento memento)
         {
-            _history.Add(memento);
-            Logger.Log("TreatmentPlanHistory", $"Записано стан '{memento.StepName}' в історію (всього станів: {_history.Count}).");
+            _savedVersions[memento.VersionName] = memento;
+            Logger.Log("ScheduleHistory", $"Знімок '{memento.VersionName}' записано в історію (всього варіантів: {_savedVersions.Count}).");
         }
 
-        public TreatmentPlanMemento StepBack()
+        public ScheduleMemento GetVersion(string versionName)
         {
-            if (_history.Count < 2)
-                throw new InvalidOperationException("Недостатньо збережених станів для відкату назад.");
+            if (!_savedVersions.TryGetValue(versionName, out var memento))
+                throw new KeyNotFoundException($"Варіант розкладу '{versionName}' не знайдено в історії.");
 
-            int targetIndex = _history.Count - 2;
-            var target = _history[targetIndex];
-            _history.RemoveAt(_history.Count - 1);
-            Logger.Log("TreatmentPlanHistory", $"Відкат на крок назад до стану '{target.StepName}' (залишилось станів: {_history.Count}).");
-            return target;
-        }
-
-        public TreatmentPlanMemento GetFirstState()
-        {
-            if (_history.Count == 0)
-                throw new InvalidOperationException("Історія станів порожня.");
-
-            var first = _history[0];
-            Logger.Log("TreatmentPlanHistory", $"Запитано найперший стан '{first.StepName}'.");
-            return first;
+            Logger.Log("ScheduleHistory", $"Видано знімок '{versionName}' для відновлення.");
+            return memento;
         }
     }
 
@@ -139,26 +127,32 @@ namespace HospitalTreatmentPlan
 
         public static void RunTask2Scenario()
         {
-            Logger.Log("Runner", "=== Початок Завдання 2: Редагування плану лікування (Memento) ===");
 
-            var history = new TreatmentPlanHistory();
-            var plan = new TreatmentPlan("Олександр Савченко", "Цефтріаксон", "1000 мг/добу", new[] { "Загальний аналіз крові" });
+            var history = new ScheduleHistory();
+            var schedule = new FlightSchedule("30.11.2026");
 
-            history.Push(plan.Save("Стан 1 (базовий)"));
+            schedule.AddFlight("PS-101", "08:00", "A1", "ЗПС-01L");
+            schedule.AddFlight("PS-204", "09:15", "A3", "ЗПС-01L");
+            schedule.AddFlight("LH-1491", "10:30", "B2", "ЗПС-02R");
+            schedule.AddFlight("LO-752", "11:45", "B5", "ЗПС-02R");
 
-            plan.ChangeMedicationAndDosage("Амоксиклав", "875 мг/добу");
-            history.Push(plan.Save("Стан 2 (змінено препарат і дозу)"));
+            history.SaveVersion(schedule.Save("базовий"));
 
-            plan.AddProcedure("Фізіотерапія");
-            Logger.Log("Consilium", $"Поточний стан плану після додавання процедури: {plan.DescribePlan()}");
+            schedule.UpdateFlight("PS-101", "08:20", "A2", "ЗПС-01L");
+            schedule.UpdateFlight("PS-204", "08:50", "A4", "ЗПС-02R");
 
-            plan.Restore(history.StepBack());
-            Logger.Log("Consilium", $"План після відкату на крок назад: {plan.DescribePlan()}");
+            history.SaveVersion(schedule.Save("ранковий пік"));
 
-            plan.Restore(history.GetFirstState());
-            Logger.Log("Consilium", $"План після відкату до найпершого стану: {plan.DescribePlan()}");
+            schedule.UpdateFlight("LH-1491", "13:00", "C1", "ЗПС-01L");
+            schedule.UpdateFlight("LO-752", "14:10", "C2", "ЗПС-01L");
+            Logger.Log("Dispatcher", $"Поточний чернетковий розклад після експериментальних змін: {schedule.DescribeSchedule()}");
 
-            Logger.Log("Runner", "=== Кінець Завдання 2 ===");
+            schedule.Restore(history.GetVersion("базовий"));
+            Logger.Log("Dispatcher", $"Перевірка розкладу після відновлення 'базовий': {schedule.DescribeSchedule()}");
+
+            schedule.Restore(history.GetVersion("ранковий пік"));
+            Logger.Log("Dispatcher", $"Перевірка розкладу після відновлення 'ранковий пік': {schedule.DescribeSchedule()}");
+
         }
     }
 }

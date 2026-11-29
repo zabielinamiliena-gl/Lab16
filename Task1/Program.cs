@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
-namespace HospitalWardTraversal
+namespace AirportOperations
 {
     public static class Logger
     {
@@ -17,182 +16,207 @@ namespace HospitalWardTraversal
         }
     }
 
-    public sealed class Patient
+    public interface IAirportVisitor
     {
-        public string FullName { get; }
-        public string AttendingDoctor { get; }
-        public bool IsSevere { get; }
-        public string BedLabel { get; }
+        string OperationName { get; }
+        void VisitRunway(Runway runway);
+        void VisitTerminal(Terminal terminal);
+        void VisitJetBridge(JetBridge jetBridge);
+        void VisitFuelStorage(FuelStorage fuelStorage);
+    }
 
-        public Patient(string fullName, string attendingDoctor, bool isSevere, string bedLabel)
+    public interface IAirportFacility
+    {
+        string Name { get; }
+        string GetStateSummary();
+        void Accept(IAirportVisitor visitor);
+    }
+
+    public sealed class Runway : IAirportFacility
+    {
+        public string Name { get; }
+        public double LengthMeters { get; }
+        public int LightingSystemsCount { get; }
+        public bool FireHydrantsChecked { get; set; }
+        public decimal LastMaintenanceCost { get; set; }
+
+        public Runway(string name, double lengthMeters, int lightingSystemsCount)
         {
-            FullName = fullName;
-            AttendingDoctor = attendingDoctor;
-            IsSevere = isSevere;
-            BedLabel = bedLabel;
+            Name = name;
+            LengthMeters = lengthMeters;
+            LightingSystemsCount = lightingSystemsCount;
         }
 
-        public override string ToString()
+        public string GetStateSummary() =>
+            $"{Name} (довжина: {LengthMeters} м, вогні: {LightingSystemsCount} од., вартість обсл.: {LastMaintenanceCost} грн, пожеж. перевірка: {(FireHydrantsChecked ? "пройдено" : "очікує")})";
+
+        public void Accept(IAirportVisitor visitor) => visitor.VisitRunway(this);
+    }
+
+    public sealed class Terminal : IAirportFacility
+    {
+        public string Name { get; }
+        public double AreaSqMeters { get; }
+        public int GatesCount { get; }
+        public bool EvacuationExitsClear { get; set; }
+        public decimal LastMaintenanceCost { get; set; }
+
+        public Terminal(string name, double areaSqMeters, int gatesCount)
         {
-            string severity = IsSevere ? "важкий стан" : "стабільний стан";
-            return $"{FullName} [ліжко {BedLabel}, лікар {AttendingDoctor}, {severity}]";
+            Name = name;
+            AreaSqMeters = areaSqMeters;
+            GatesCount = gatesCount;
+        }
+
+        public string GetStateSummary() =>
+            $"{Name} (площа: {AreaSqMeters} м², гейтів: {GatesCount}, вартість обсл.: {LastMaintenanceCost} грн, пожеж. перевірка: {(EvacuationExitsClear ? "пройдено" : "очікує")})";
+
+        public void Accept(IAirportVisitor visitor) => visitor.VisitTerminal(this);
+    }
+
+    public sealed class JetBridge : IAirportFacility
+    {
+        public string Name { get; }
+        public int OperatingCycles { get; }
+        public bool FireSensorsActive { get; set; }
+        public decimal LastMaintenanceCost { get; set; }
+
+        public JetBridge(string name, int operatingCycles)
+        {
+            Name = name;
+            OperatingCycles = operatingCycles;
+        }
+
+        public string GetStateSummary() =>
+            $"{Name} (циклів стикування: {OperatingCycles}, вартість обсл.: {LastMaintenanceCost} грн, пожеж. перевірка: {(FireSensorsActive ? "пройдено" : "очікує")})";
+
+        public void Accept(IAirportVisitor visitor) => visitor.VisitJetBridge(this);
+    }
+
+    public sealed class FuelStorage : IAirportFacility
+    {
+        public string Name { get; }
+        public double VolumeTons { get; }
+        public bool FoamSystemReady { get; set; }
+        public decimal LastMaintenanceCost { get; set; }
+
+        public FuelStorage(string name, double volumeTons)
+        {
+            Name = name;
+            VolumeTons = volumeTons;
+        }
+
+        public string GetStateSummary() =>
+            $"{Name} (об'єм: {VolumeTons} т, вартість обсл.: {LastMaintenanceCost} грн, пожеж. перевірка: {(FoamSystemReady ? "пройдено" : "очікує")})";
+
+        public void Accept(IAirportVisitor visitor) => visitor.VisitFuelStorage(this);
+    }
+
+    public sealed class MaintenanceCostVisitor : IAirportVisitor
+    {
+        public string OperationName => "Розрахунок вартості обслуговування";
+        public decimal TotalCost { get; private set; }
+
+        public void VisitRunway(Runway runway)
+        {
+            decimal cost = (decimal)runway.LengthMeters * 15m + runway.LightingSystemsCount * 250m;
+            runway.LastMaintenanceCost = cost;
+            TotalCost += cost;
+            Logger.Log("MaintenanceCostVisitor", $"ЗПС '{runway.Name}': {runway.LengthMeters} м * 15 + {runway.LightingSystemsCount} вогнів * 250 = {cost} грн.");
+        }
+
+        public void VisitTerminal(Terminal terminal)
+        {
+            decimal cost = (decimal)terminal.AreaSqMeters * 12m + terminal.GatesCount * 1500m;
+            terminal.LastMaintenanceCost = cost;
+            TotalCost += cost;
+            Logger.Log("MaintenanceCostVisitor", $"Термінал '{terminal.Name}': {terminal.AreaSqMeters} м² * 12 + {terminal.GatesCount} гейтів * 1500 = {cost} грн.");
+        }
+
+        public void VisitJetBridge(JetBridge jetBridge)
+        {
+            decimal cost = 3000m + jetBridge.OperatingCycles * 5m;
+            jetBridge.LastMaintenanceCost = cost;
+            TotalCost += cost;
+            Logger.Log("MaintenanceCostVisitor", $"Телетрап '{jetBridge.Name}': база 3000 + {jetBridge.OperatingCycles} циклів * 5 = {cost} грн.");
+        }
+
+        public void VisitFuelStorage(FuelStorage fuelStorage)
+        {
+            decimal cost = (decimal)fuelStorage.VolumeTons * 40m + 5000m;
+            fuelStorage.LastMaintenanceCost = cost;
+            TotalCost += cost;
+            Logger.Log("MaintenanceCostVisitor", $"Паливне сховище '{fuelStorage.Name}': {fuelStorage.VolumeTons} т * 40 + 5000 = {cost} грн.");
         }
     }
 
-    public sealed class Bed
+    public sealed class FireSafetyInspectionVisitor : IAirportVisitor
     {
-        public string BedNumber { get; }
-        public Patient Patient { get; }
+        public string OperationName => "Перевірка пожежної безпеки";
+        public int PassedCount { get; private set; }
 
-        public Bed(string bedNumber, Patient patient)
+        public void VisitRunway(Runway runway)
         {
-            BedNumber = bedNumber;
-            Patient = patient;
+            runway.FireHydrantsChecked = true;
+            PassedCount++;
+            Logger.Log("FireSafetyVisitor", $"ЗПС '{runway.Name}': гідранти по периметру перевірено, тиск у нормі.");
+        }
+
+        public void VisitTerminal(Terminal terminal)
+        {
+            terminal.EvacuationExitsClear = true;
+            PassedCount++;
+            Logger.Log("FireSafetyVisitor", $"Термінал '{terminal.Name}': усі {terminal.GatesCount} виходів та евакуаційні шляхи вільні.");
+        }
+
+        public void VisitJetBridge(JetBridge jetBridge)
+        {
+            jetBridge.FireSensorsActive = true;
+            PassedCount++;
+            Logger.Log("FireSafetyVisitor", $"Телетрап '{jetBridge.Name}': датчики диму та термокабелі справні.");
+        }
+
+        public void VisitFuelStorage(FuelStorage fuelStorage)
+        {
+            fuelStorage.FoamSystemReady = true;
+            PassedCount++;
+            Logger.Log("FireSafetyVisitor", $"Паливне сховище '{fuelStorage.Name}': система пінного пожежогасіння для {fuelStorage.VolumeTons} т палива готова.");
         }
     }
 
-    public sealed class Ward
+    public sealed class AviationAuthorityReportVisitor : IAirportVisitor
     {
-        public int Number { get; }
-        public List<Bed> Beds { get; } = new List<Bed>();
+        public string OperationName => "Звіт для державної авіаслужби";
+        private readonly List<string> _reportLines = new List<string>();
 
-        public Ward(int number)
+        public string GetFullReport() => string.Join(" | ", _reportLines);
+
+        public void VisitRunway(Runway runway)
         {
-            Number = number;
+            string entry = $"[ЗПС {runway.Name}: {runway.LengthMeters}м, пожеж.допуск={(runway.FireHydrantsChecked ? "ТАК" : "НІ")}]";
+            _reportLines.Add(entry);
+            Logger.Log("AviationReportVisitor", $"Занесено до реєстру: {entry}");
         }
 
-        public void AddBed(string bedNumber, string patientName, string attendingDoctor, bool isSevere)
+        public void VisitTerminal(Terminal terminal)
         {
-            var patient = new Patient(patientName, attendingDoctor, isSevere, $"{Number}-{bedNumber}");
-            Beds.Add(new Bed(bedNumber, patient));
-        }
-    }
-
-    public interface IPatientIterator
-    {
-        string IteratorName { get; }
-        bool HasNext();
-        Patient Current { get; }
-        Patient MoveNext();
-    }
-
-    public interface IHospitalDepartment
-    {
-        IPatientIterator CreateDoctorIterator(string doctorName);
-        IPatientIterator CreateNurseIterator();
-        IPatientIterator CreateDutyDoctorIterator();
-    }
-
-    public class HospitalDepartment : IHospitalDepartment
-    {
-        public string DepartmentName { get; }
-        private readonly SortedDictionary<int, Ward> _wards = new SortedDictionary<int, Ward>();
-
-        public HospitalDepartment(string departmentName)
-        {
-            DepartmentName = departmentName;
+            string entry = $"[Термінал {terminal.Name}: {terminal.GatesCount} гейтів, обсл.={terminal.LastMaintenanceCost}грн]";
+            _reportLines.Add(entry);
+            Logger.Log("AviationReportVisitor", $"Занесено до реєстру: {entry}");
         }
 
-        public Ward GetOrCreateWard(int wardNumber)
+        public void VisitJetBridge(JetBridge jetBridge)
         {
-            if (!_wards.ContainsKey(wardNumber))
-            {
-                _wards[wardNumber] = new Ward(wardNumber);
-            }
-            return _wards[wardNumber];
+            string entry = $"[Телетрап {jetBridge.Name}: ресурс={jetBridge.OperatingCycles} циклів]";
+            _reportLines.Add(entry);
+            Logger.Log("AviationReportVisitor", $"Занесено до реєстру: {entry}");
         }
 
-        public IPatientIterator CreateDoctorIterator(string doctorName) =>
-            new DoctorByWardsIterator(_wards, doctorName);
-
-        public IPatientIterator CreateNurseIterator() =>
-            new NurseAllWardsIterator(_wards);
-
-        public IPatientIterator CreateDutyDoctorIterator() =>
-            new DutyDoctorSevereFirstIterator(_wards);
-
-        private sealed class DoctorByWardsIterator : IPatientIterator
+        public void VisitFuelStorage(FuelStorage fuelStorage)
         {
-            public string IteratorName => $"Обхід лікаря ({_doctorName}) по палатах";
-            private readonly string _doctorName;
-            private readonly List<Patient> _patients;
-            private int _index = -1;
-
-            public DoctorByWardsIterator(SortedDictionary<int, Ward> wards, string doctorName)
-            {
-                _doctorName = doctorName;
-                _patients = wards
-                    .OrderBy(w => w.Key)
-                    .SelectMany(w => w.Value.Beds)
-                    .Where(b => b.Patient != null && b.Patient.AttendingDoctor == doctorName)
-                    .Select(b => b.Patient)
-                    .ToList();
-            }
-
-            public bool HasNext() => _index + 1 < _patients.Count;
-            public Patient Current => _index >= 0 && _index < _patients.Count ? _patients[_index] : null;
-
-            public Patient MoveNext()
-            {
-                if (!HasNext()) return null;
-                _index++;
-                return _patients[_index];
-            }
-        }
-
-        private sealed class NurseAllWardsIterator : IPatientIterator
-        {
-            public string IteratorName => "Обхід медсестри (усі палати за номерами)";
-            private readonly List<Patient> _patients;
-            private int _index = -1;
-
-            public NurseAllWardsIterator(SortedDictionary<int, Ward> wards)
-            {
-                _patients = wards
-                    .OrderBy(w => w.Key)
-                    .SelectMany(w => w.Value.Beds)
-                    .Where(b => b.Patient != null)
-                    .Select(b => b.Patient)
-                    .ToList();
-            }
-
-            public bool HasNext() => _index + 1 < _patients.Count;
-            public Patient Current => _index >= 0 && _index < _patients.Count ? _patients[_index] : null;
-
-            public Patient MoveNext()
-            {
-                if (!HasNext()) return null;
-                _index++;
-                return _patients[_index];
-            }
-        }
-
-        private sealed class DutyDoctorSevereFirstIterator : IPatientIterator
-        {
-            public string IteratorName => "Обхід чергового лікаря (спершу важкі)";
-            private readonly List<Patient> _patients;
-            private int _index = -1;
-
-            public DutyDoctorSevereFirstIterator(SortedDictionary<int, Ward> wards)
-            {
-                _patients = wards
-                    .OrderBy(w => w.Key)
-                    .SelectMany(w => w.Value.Beds)
-                    .Where(b => b.Patient != null)
-                    .Select(b => b.Patient)
-                    .OrderByDescending(p => p.IsSevere)
-                    .ToList();
-            }
-
-            public bool HasNext() => _index + 1 < _patients.Count;
-            public Patient Current => _index >= 0 && _index < _patients.Count ? _patients[_index] : null;
-
-            public Patient MoveNext()
-            {
-                if (!HasNext()) return null;
-                _index++;
-                return _patients[_index];
-            }
+            string entry = $"[Паливо {fuelStorage.Name}: запас={fuelStorage.VolumeTons}т, піна={(fuelStorage.FoamSystemReady ? "ОК" : "НІ")}]";
+            _reportLines.Add(entry);
+            Logger.Log("AviationReportVisitor", $"Занесено до реєстру: {entry}");
         }
     }
 
@@ -206,53 +230,52 @@ namespace HospitalWardTraversal
 
         public static void RunTask1Scenario()
         {
-            var department = new HospitalDepartment("Терапевтичне відділення №1");
 
-            var ward101 = department.GetOrCreateWard(101);
-            ward101.AddBed("1", "Іван Петренко", "Шевчук", false);
-            ward101.AddBed("2", "Марія Коваленко", "Бондар", true);
-
-            var ward102 = department.GetOrCreateWard(102);
-            ward102.AddBed("1", "Олег Сидоренко", "Шевчук", true);
-            ward102.AddBed("2", "Наталія Ткаченко", "Кравченко", false);
-
-            var ward105 = department.GetOrCreateWard(105);
-            ward105.AddBed("1", "Андрій Мороз", "Шевчук", false);
-            ward105.AddBed("2", "Світлана Лисенко", "Бондар", true);
-
-            var shevchukIter = department.CreateDoctorIterator("Шевчук");
-            Logger.Log("DoctorRound", $"Старт [{shevchukIter.IteratorName}]. ДО: {shevchukIter.Current?.ToString() ?? "<не розпочато>"}");
-            var shevchukList = new List<string>();
-            while (shevchukIter.HasNext())
+            var facilities = new List<IAirportFacility>
             {
-                shevchukList.Add(shevchukIter.MoveNext().ToString());
-            }
-            Logger.Log("DoctorRound", $"Завершено [{shevchukIter.IteratorName}]. ПІСЛЯ: {shevchukIter.Current?.ToString() ?? "<кінець>"}. Пацієнти: {string.Join(" -> ", shevchukList)}");
+                new Runway("ЗПС-01L", 3200, 120),
+                new Terminal("Термінал A", 15000, 14),
+                new JetBridge("Телетрап G-04", 420),
+                new FuelStorage("Сховище ПММ №1", 800)
+            };
 
-            var dutyIter = department.CreateDutyDoctorIterator();
-            Logger.Log("DutyDoctorRound", $"Старт [{dutyIter.IteratorName}]. ДО: {dutyIter.Current?.ToString() ?? "<не розпочато>"}");
-            var dutyList = new List<string>();
-            while (dutyIter.HasNext())
+            LogFacilitiesState("Початковий стан інфраструктури (ДО операцій)", facilities);
+
+            var costVisitor = new MaintenanceCostVisitor();
+            Logger.Log("AirportDispatcher", $"Запуск операції '{costVisitor.OperationName}'...");
+            foreach (var facility in facilities)
             {
-                dutyList.Add(dutyIter.MoveNext().ToString());
+                facility.Accept(costVisitor);
             }
-            Logger.Log("DutyDoctorRound", $"Завершено [{dutyIter.IteratorName}]. ПІСЛЯ: {dutyIter.Current?.ToString() ?? "<кінець>"}. Пацієнти: {string.Join(" -> ", dutyList)}");
+            Logger.Log("AirportDispatcher", $"Завершено '{costVisitor.OperationName}'. Загальна вартість: {costVisitor.TotalCost} грн.");
+            LogFacilitiesState("Стан інфраструктури ПІСЛЯ розрахунку вартості", facilities);
 
-            var concurrentDoctor = department.CreateDoctorIterator("Шевчук");
-            var concurrentNurse = department.CreateNurseIterator();
+            var fireVisitor = new FireSafetyInspectionVisitor();
+            Logger.Log("AirportDispatcher", $"Запуск операції '{fireVisitor.OperationName}'...");
+            foreach (var facility in facilities)
+            {
+                facility.Accept(fireVisitor);
+            }
+            Logger.Log("AirportDispatcher", $"Завершено '{fireVisitor.OperationName}'. Перевірено об'єктів: {fireVisitor.PassedCount}.");
+            LogFacilitiesState("Стан інфраструктури ПІСЛЯ пожежної перевірки", facilities);
 
-            Logger.Log("ConcurrentRound", $"Одночасний обхід ДО -> Лікар: {concurrentDoctor.Current?.ToString() ?? "<початок>"} | Медсестра: {concurrentNurse.Current?.ToString() ?? "<початок>"}");
+            var reportVisitor = new AviationAuthorityReportVisitor();
+            Logger.Log("AirportDispatcher", $"Запуск операції '{reportVisitor.OperationName}'...");
+            foreach (var facility in facilities)
+            {
+                facility.Accept(reportVisitor);
+            }
+            Logger.Log("AirportDispatcher", $"Підсумковий звіт сформовано: {reportVisitor.GetFullReport()}");
 
-            concurrentDoctor.MoveNext();
-            Logger.Log("ConcurrentRound", $"Лікар зробив 1 крок -> позиція лікаря: {concurrentDoctor.Current} | позиція медсестри все ще: {concurrentNurse.Current?.ToString() ?? "<початок>"}");
+        }
 
-            concurrentNurse.MoveNext();
-            concurrentNurse.MoveNext();
-            Logger.Log("ConcurrentRound", $"Медсестра зробила 2 кроки -> позиція медсестри: {concurrentNurse.Current} | позиція лікаря не змінилася: {concurrentDoctor.Current}");
-
-            concurrentDoctor.MoveNext();
-            concurrentNurse.MoveNext();
-            Logger.Log("ConcurrentRound", $"Одночасний обхід ПІСЛЯ кроків -> позиція лікаря: {concurrentDoctor.Current} | позиція медсестри: {concurrentNurse.Current}");
+        private static void LogFacilitiesState(string title, IEnumerable<IAirportFacility> facilities)
+        {
+            Logger.Log("StateSnapshot", $"--- {title} ---");
+            foreach (var f in facilities)
+            {
+                Logger.Log("StateSnapshot", f.GetStateSummary());
+            }
         }
     }
 }
